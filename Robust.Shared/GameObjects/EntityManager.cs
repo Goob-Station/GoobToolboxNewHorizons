@@ -226,8 +226,12 @@ namespace Robust.Shared.GameObjects
 
         public virtual void Startup()
         {
-            if(!Initialized)
-                throw new InvalidOperationException("Startup() called without Initialized");
+            if (!Initialized)
+            {
+                // DevaStation - hot-reload: re-initialize after Shutdown() reset
+                InitializeComponents();
+                Initialized = true;
+            }
             if (Started)
                 throw new InvalidOperationException("Startup() called multiple times");
 
@@ -254,6 +258,12 @@ namespace Robust.Shared.GameObjects
             ClearComponents();
             ShuttingDown = false;
             Started = false;
+
+            // DevaStation start - hot-reload
+            _componentFactory.ComponentsAdded -= OnComponentsAdded;
+            Initialized = false;
+            // DevaStation end
+
             _entityConsoleHost.Shutdown();
         }
 
@@ -847,7 +857,11 @@ namespace Robust.Shared.GameObjects
             // First, we directly delete all maps. This will delete most entities while reducing the number of component
             // lookups
 
-            var maps = _entTraitDict[typeof(MapComponent)].Keys.ToArray();
+            // No map dict no entities to kill
+            if (!_entTraitDict.TryGetValue(typeof(MapComponent), out var mapDict))
+                return;
+
+            var maps = mapDict.Keys.ToArray();
             foreach (var map in maps)
             {
                 try
@@ -865,7 +879,10 @@ namespace Robust.Shared.GameObjects
             }
 
             // Then delete all other entities.
-            var ents = _entTraitDict[typeof(MetaDataComponent)].ToArray();
+            if (!_entTraitDict.TryGetValue(typeof(MetaDataComponent), out var metaDict))
+                return;
+
+            var ents = metaDict.ToArray();
             DebugTools.Assert(ents.Length == Entities.Count);
             foreach (var (uid, comp) in ents)
             {
